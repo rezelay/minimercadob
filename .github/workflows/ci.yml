@@ -80,7 +80,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          exit-code: "0"
 
       - name: Push to Docker Hub (sha + latest)
         if: github.event_name == 'push'

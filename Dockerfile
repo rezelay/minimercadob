@@ -20,6 +20,9 @@ ENV PYTHONUNBUFFERED=1 \
     DATABASE_URL=sqlite:///data/devops_market.db
 
 WORKDIR /app
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p data \
     && chown appuser:appuser data
