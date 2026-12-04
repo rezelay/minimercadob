@@ -65,8 +65,21 @@ jobs:
       - name: Build with compileall
         run: python -m compileall -q app scripts tasks.py
 
+  sonarqube:
+    if: github.event_name == 'pull_request'
+    needs: [lint, test, secret-scan, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
   release:
-    needs: [build, secret-scan]
+    needs: [build, secret-scan, sonarqube]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -105,15 +118,3 @@ jobs:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
 
-  sonarqube:
-    if: github.event_name == 'pull_request'
-    needs: [lint, test, secret-scan, build, release]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-      - name: SonarQube Cloud scan
-        uses: SonarSource/sonarqube-scan-action@v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
