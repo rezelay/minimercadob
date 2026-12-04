@@ -55,7 +55,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # 4) Build + image scan; push to Docker Hub only on main
-  build-scan-push:
+  build:
     needs: [test, secret-scan]
     runs-on: ubuntu-latest
     steps:
@@ -89,7 +89,7 @@ jobs:
   # 5) Deploy :latest on Render, only after the image was pushed from main
   deploy:
     if: github.event_name == 'push'
-    needs: build-scan-push
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Render deploy hook
@@ -100,7 +100,7 @@ jobs:
   # 6) SonarQube Cloud analysis, only on PRs, after every other check passes
   sonarqube:
     if: github.event_name == 'pull_request'
-    needs: [lint, test, secret-scan, build-scan-push]
+    needs: [lint, test, secret-scan, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
