@@ -64,33 +64,43 @@ Não altere `app/core/*` para implementar uma feature comum. O aluno deve trabal
 
 ## CI/CD (DevSecOps)
 
-O repositório tem dois workflows no GitHub Actions. Todo PR para a `main` passa por lint, testes e varreduras de segurança, e só a `main` é publicada no Azure Container Apps, depois de aprovação manual.
+O workflow `DevSecOps CI` (`.github/workflows/ci.yml`) roda em todo PR e push para a `main`. Todo PR passa por lint, testes, varreduras de segurança e análise do SonarQube Cloud. Cada push na `main` publica a imagem no Docker Hub e dispara o deploy no Render.
 
 ```text
 PR ou push na main
   └─ DevSecOps CI (.github/workflows/ci.yml)
-       ├─ lint-test ──────┐
-       ├─ secret-scan ────┴─ build-scan-push ─ (push na main) imagem no GHCR
-       │
-  push na main com CI verde
-  └─ Deploy (.github/workflows/deploy.yml)
-       └─ deploy ─ aprovação no environment production ─ Azure Container Apps
+       ├─ lint ─ test ─ build ─┐
+       ├─ secret-scan ─────────┴─ release ─┬─ (PR) sonarqube ─ SonarQube Cloud
+       │                                   └─ (push na main) Docker Hub :<sha7> e :latest
+       │                                          └─ deploy ─ deploy hook do Render (:latest)
 ```
 
-| Job | Workflow | O que faz | Quando roda |
-| --- | --- | --- | --- |
-| `lint-test` | `ci.yml` | `python tasks.py lint` (ruff) e `python tasks.py test` (pytest), com Python 3.12 | PR e push na `main` |
-| `secret-scan` | `ci.yml` | [gitleaks](https://github.com/gitleaks/gitleaks) procura senhas, tokens e chaves em todo o histórico | PR e push na `main` |
-| `build-scan-push` | `ci.yml` | Faz o build da imagem e roda o [Trivy](https://github.com/aquasecurity/trivy); falha se houver vulnerabilidade HIGH ou CRITICAL com correção. No push na `main`, publica `ghcr.io/rezelay/minimercadob:<sha>` | Depois de `lint-test` e `secret-scan` |
-| `deploy` | `deploy.yml` | Faz login no Azure por OIDC e atualiza o Container App `app-seminario` com a imagem do commit | Quando o CI termina com sucesso em um push na `main`; nunca em PR |
+| Job | O que faz | Quando roda |
+| --- | --- | --- |
+| `lint` | `python tasks.py lint` (ruff), com Python 3.12 | PR e push na `main` |
+| `test` | `python tasks.py test` (pytest), com Python 3.12 | Depois de `lint` |
+| `secret-scan` | [gitleaks](https://github.com/gitleaks/gitleaks) procura senhas, tokens e chaves em todo o histórico | PR e push na `main` |
+| `build` | `python -m compileall -q app scripts tasks.py`, com Python 3.12 | Depois de `test` |
+| `release` | Faz o build da imagem e roda o [Trivy](https://github.com/aquasecurity/trivy) procurando vulnerabilidades HIGH ou CRITICAL com correção. Em PR, só reporta e não bloqueia; no push na `main`, falha se encontrar alguma. No push na `main`, publica `<DOCKERHUB_USERNAME>/minimercadob:<sha7>` e `:latest` no Docker Hub | Depois de `build` e `secret-scan` |
+| `deploy` | Chama o deploy hook do Render, que baixa a `:latest` e sobe o serviço | Só no push na `main`, depois de `release` |
+| `sonarqube` | Análise estática do [SonarQube Cloud](https://sonarcloud.io) (configuração em `sonar-project.properties`) | Só em PR, depois de todos os outros jobs |
+
+Para voltar a uma versão anterior, aponte o serviço no Render para a tag `:<sha7>` desejada.
+
+### Configuração no GitHub
+
+| Nome | Tipo | Valor |
+| --- | --- | --- |
+| `DOCKERHUB_USERNAME` | Variable | Usuário do Docker Hub |
+| `DOCKERHUB_TOKEN` | Secret | Personal access token do Docker Hub com permissão *Read & Write* |
+| `RENDER_DEPLOY_HOOK_URL` | Secret | URL do deploy hook do serviço no Render (Settings → Deploy Hook) |
+| `SONAR_TOKEN` | Secret | Token gerado no SonarQube Cloud |
 
 ### Segurança
 
-- **Sem senhas no GitHub:** o login no Azure usa OIDC (token de curta duração). Os secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` e `AZURE_SUBSCRIPTION_ID` são só identificadores.
-- **Menor privilégio:** a identidade do GitHub Actions só tem `Contributor` no resource group `rg-seminario-devsecops`, e só o environment `production` deste repositório pode usá-la.
-- **Aprovação manual:** o deploy espera aprovação no environment `production` (Settings → Environments).
-- **Actions fixadas por SHA:** cada action usa o SHA de um commit, não uma tag, para evitar ataques à cadeia de suprimentos.
-- **Imagem no GHCR (pública):** a assinatura Azure for Students só cria ambientes Container Apps "express", que não aceitam pull do ACR com identidade gerenciada.
+- **Token de acesso, não senha:** o login no Docker Hub usa um personal access token, que pode ser revogado sem trocar a senha da conta.
+- **Deploy hook como secret:** quem tem a URL do hook consegue disparar deploys, por isso ela fica só nos secrets do GitHub.
+- **Push e deploy só na `main`:** PRs fazem build e scan da imagem, mas nunca a publicam.
 
 ### Rodar as verificações localmente
 
