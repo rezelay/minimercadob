@@ -8,8 +8,25 @@
   </div>
 </section>
 
+{% if products %}
+  <form method="get" action="{{ url_for('listar_movimentacoes.page') }}" class="panel movements-filter">
+    <label for="movements-product">Produto</label>
+    <select id="movements-product" name="produto" onchange="this.form.submit()">
+      <option value="">Todos os produtos</option>
+      {% for product in products %}
+        <option value="{{ product.id }}" {% if product.id == selected_product_id %}selected{% endif %}>{{ product.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filtrar</button>
+  </form>
+{% endif %}
+
 {% if not movements %}
-  <article class="panel">Nenhuma movimentação registrada ainda.</article>
+  {% if selected_product_id is not none %}
+    <article class="panel">Nenhuma movimentação para o produto selecionado.</article>
+  {% else %}
+    <article class="panel">Nenhuma movimentação registrada ainda.</article>
+  {% endif %}
 {% else %}
   <article class="panel">
     <table class="movements-table">
@@ -36,6 +53,12 @@
 {% endif %}
 
 <style>
+  .movements-filter {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+  }
   .movements-table {
     width: 100%;
     border-collapse: collapse;
