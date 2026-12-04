@@ -69,8 +69,8 @@ O workflow `DevSecOps CI` (`.github/workflows/ci.yml`) roda em todo PR e push pa
 ```text
 PR ou push na main
   └─ DevSecOps CI (.github/workflows/ci.yml)
-       ├─ lint ─ test ─┐
-       ├─ secret-scan ─┴─ build-scan-push ─┬─ (PR) sonarqube ─ SonarQube Cloud
+       ├─ lint ─ test ─ build ─┐
+       ├─ secret-scan ─────────┴─ release ─┬─ (PR) sonarqube ─ SonarQube Cloud
        │                                   └─ (push na main) Docker Hub :<sha7> e :latest
        │                                          └─ deploy ─ deploy hook do Render (:latest)
 ```
@@ -80,8 +80,9 @@ PR ou push na main
 | `lint` | `python tasks.py lint` (ruff), com Python 3.12 | PR e push na `main` |
 | `test` | `python tasks.py test` (pytest), com Python 3.12 | Depois de `lint` |
 | `secret-scan` | [gitleaks](https://github.com/gitleaks/gitleaks) procura senhas, tokens e chaves em todo o histórico | PR e push na `main` |
-| `build-scan-push` | Faz o build da imagem e roda o [Trivy](https://github.com/aquasecurity/trivy); falha se houver vulnerabilidade HIGH ou CRITICAL com correção. No push na `main`, publica `<DOCKERHUB_USERNAME>/minimercadob:<sha7>` e `:latest` no Docker Hub | Depois de `test` e `secret-scan` |
-| `deploy` | Chama o deploy hook do Render, que baixa a `:latest` e sobe o serviço | Só no push na `main`, depois de `build-scan-push` |
+| `build` | `python -m compileall -q app scripts tasks.py`, com Python 3.12 | Depois de `test` |
+| `release` | Faz o build da imagem e roda o [Trivy](https://github.com/aquasecurity/trivy) procurando vulnerabilidades HIGH ou CRITICAL com correção. Em PR, só reporta e não bloqueia; no push na `main`, falha se encontrar alguma. No push na `main`, publica `<DOCKERHUB_USERNAME>/minimercadob:<sha7>` e `:latest` no Docker Hub | Depois de `build` e `secret-scan` |
+| `deploy` | Chama o deploy hook do Render, que baixa a `:latest` e sobe o serviço | Só no push na `main`, depois de `release` |
 | `sonarqube` | Análise estática do [SonarQube Cloud](https://sonarcloud.io) (configuração em `sonar-project.properties`) | Só em PR, depois de todos os outros jobs |
 
 Para voltar a uma versão anterior, aponte o serviço no Render para a tag `:<sha7>` desejada.

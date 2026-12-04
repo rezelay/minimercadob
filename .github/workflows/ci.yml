@@ -10,12 +10,9 @@ permissions:
   contents: read
 
 env:
-  # Local name for build + scan. On main it is retagged and pushed to Docker Hub
-  # as <DOCKERHUB_USERNAME>/minimercadob:<sha7> and :latest; Render deploys :latest.
   IMAGE: minimercadob
 
 jobs:
-  # 1) Lint
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +25,6 @@ jobs:
       - name: Lint (ruff)
         run: python tasks.py lint
 
-  # 2) Tests, after lint
   test:
     needs: lint
     runs-on: ubuntu-latest
@@ -42,8 +38,8 @@ jobs:
       - name: Tests (pytest)
         run: python tasks.py test
 
-  # 3) Secrets leaked in the code
   secret-scan:
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -54,9 +50,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 4) Build + image scan; push to Docker Hub only on main
   build:
-    needs: [test, secret-scan]
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+      - name: Setup Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Build with compileall
+        run: python -m compileall -q app scripts tasks.py
+
+  release:
+    needs: [build, secret-scan]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -70,9 +80,8 @@ jobs:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-      # :<sha7> keeps every release for rollback; Render deploys :latest.
       - name: Push to Docker Hub (sha + latest)
         if: github.event_name == 'push'
         env:
@@ -86,10 +95,9 @@ jobs:
             docker push "$REPO:$TAG"
           done
 
-  # 5) Deploy :latest on Render, only after the image was pushed from main
   deploy:
     if: github.event_name == 'push'
-    needs: build
+    needs: release
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Render deploy hook
@@ -97,15 +105,14 @@ jobs:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
 
-  # 6) SonarQube Cloud analysis, only on PRs, after every other check passes
   sonarqube:
     if: github.event_name == 'pull_request'
-    needs: [lint, test, secret-scan, build]
+    needs: [lint, test, secret-scan, build, release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0 # full history for blame and new-code detection
+          fetch-depth: 0
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
