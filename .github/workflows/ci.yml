@@ -73,6 +73,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Tests with coverage
+        run: python -m pytest --cov=. --cov-report=xml
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
