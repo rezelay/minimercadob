@@ -3,8 +3,8 @@ from app.features.listar_movimentacoes.routes import bp
 
 manifest = FeatureManifest(
     id="listar-movimentacoes",
-    name="Listar Movimentacoes",
+    name="Movimentações",
     blueprint=bp,
-    menu=MenuItem(label="Listar Movimentacoes", endpoint="listar_movimentacoes.page", order=50),
+    menu=MenuItem(label="Movimentações", endpoint="listar_movimentacoes.page", order=50),
     slots=[],
 )
