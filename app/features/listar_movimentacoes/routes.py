@@ -1,7 +1,11 @@
-from flask import Blueprint, jsonify, render_template
+from flask import Blueprint, jsonify, render_template, request
 
 from app.core.database import session_scope
-from app.features.listar_movimentacoes.service import list_movements, type_label
+from app.features.listar_movimentacoes.service import (
+    list_movements,
+    list_products_with_movements,
+    type_label,
+)
 
 bp = Blueprint(
     "listar_movimentacoes",
@@ -11,19 +15,29 @@ bp = Blueprint(
 )
 
 
+def _selected_product_id() -> int | None:
+    return request.args.get("produto", type=int)
+
+
 @bp.get("")
 def page():
+    product_id = _selected_product_id()
     with session_scope() as db:
-        movements = list_movements(db)
+        movements = list_movements(db, product_id)
+        products = list_products_with_movements(db)
     return render_template(
-        "listar-movimentacoes.html", movements=movements, type_label=type_label
+        "listar-movimentacoes.html",
+        movements=movements,
+        products=products,
+        selected_product_id=product_id,
+        type_label=type_label,
     )
 
 
 @bp.get("/api")
 def api():
     with session_scope() as db:
-        movements = list_movements(db)
+        movements = list_movements(db, _selected_product_id())
     return jsonify(
         [
             {
